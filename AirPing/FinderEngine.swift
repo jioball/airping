@@ -204,7 +204,12 @@ final class FinderEngine: NSObject, ObservableObject {
         sonarToken += 1
         silentPlayer?.stop()
         do {
-            try session.setCategory(.playback, mode: .default, options: [.duckOthers])
+            // overrideOutputAudioPort(.speaker) is only honoured by the
+            // playAndRecord category; .playback leaves the AirPods as the
+            // output and fails with OSStatus -50. defaultToSpeaker + no
+            // Bluetooth options keeps the siren on the iPhone speaker.
+            try session.setCategory(.playAndRecord, mode: .default,
+                                    options: [.defaultToSpeaker, .duckOthers])
             try session.setActive(true)
             try session.overrideOutputAudioPort(.speaker)
         } catch {

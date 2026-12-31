@@ -31,4 +31,5 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         NSBluetoothAlwaysUsageDescription: "AirPing uses Bluetooth to hear your AirPods' button presses and signal strength so it can help you find your iPhone."
+        NSMicrophoneUsageDescription: "AirPing uses the recording audio category only so it can route the alarm to the iPhone speaker instead of your AirPods. It does not record audio."
         ITSAppUsesNonExemptEncryption: false

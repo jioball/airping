@@ -1,8 +1,16 @@
 build/
 build-logs/
 build-logs.zip
+scrap/
+dist/
 Payload/
 *.ipa
 AirPing.xcodeproj/
 AirPing/Info.plist
 .DS_Store
+# phone/WDA debugging artifacts
+/*.png
+/*.xml
+/*.zip
+tools/wda.ps1
+tools/wda-session.txt
