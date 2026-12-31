@@ -1,0 +1,34 @@
+name: AirPing
+
+options:
+  bundleIdPrefix: com.samuel
+  deploymentTarget:
+    iOS: "16.0"
+
+targets:
+  AirPing:
+    type: application
+    platform: iOS
+    sources: [AirPing]
+    settings:
+      base:
+        INFOPLIST_FILE: AirPing/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: com.samuel.airping
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_VERSION: "5.9"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: AirPing/Info.plist
+      properties:
+        CFBundleDisplayName: AirPing
+        CFBundleShortVersionString: "1.0.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UIBackgroundModes:
+          - audio
+          - bluetooth-central
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSBluetoothAlwaysUsageDescription: "AirPing uses Bluetooth to hear your AirPods' button presses and signal strength so it can help you find your iPhone."
+        ITSAppUsesNonExemptEncryption: false

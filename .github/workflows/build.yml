@@ -1,0 +1,46 @@
+name: build-ios
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Stamp build number
+        run: |
+          sed -i '' 's/CFBundleVersion: "1"/CFBundleVersion: "${{ github.run_number }}"/' project.yml
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build unsigned app
+        run: |
+          xcodebuild -project AirPing.xcodeproj -scheme AirPing \
+            -configuration Release -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/AirPing.app Payload/
+          zip -r "AirPing-1.0.0-build${{ github.run_number }}.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AirPing-1.0.0-build${{ github.run_number }}
+          path: AirPing-1.0.0-build${{ github.run_number }}.ipa
+      - name: Publish release (direct install URL)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0-build${{ github.run_number }}
+          name: AirPing 1.0 (build ${{ github.run_number }})
+          files: AirPing-1.0.0-build${{ github.run_number }}.ipa
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
