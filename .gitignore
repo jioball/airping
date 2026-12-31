@@ -1,0 +1,8 @@
+build/
+build-logs/
+build-logs.zip
+Payload/
+*.ipa
+AirPing.xcodeproj/
+AirPing/Info.plist
+.DS_Store
