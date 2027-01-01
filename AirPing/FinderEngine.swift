@@ -38,7 +38,6 @@ final class FinderEngine: NSObject, ObservableObject {
     private var torchTimer: Timer?
     private var savedBrightness: CGFloat?
     private var sonarToken = 0
-    private var hasAutoArmed = false
 
     // MARK: Bluetooth
     private var central: CBCentralManager?
@@ -77,11 +76,42 @@ final class FinderEngine: NSObject, ObservableObject {
         center.previousTrackCommand.removeTarget(nil)
     }
 
-    // MARK: Lifecycle
-    func onAppear() {
-        guard !hasAutoArmed else { return }
-        hasAutoArmed = true
-        if !isArmed { setArmed(true) }
+    // MARK: URL commands (Shortcuts / LiveContainer Launch App)
+    /// Handles links of the form `airping://lost`, `airping://found`, `airping://ring`,
+    /// `airping://stop`, `airping://arm`, `airping://disarm`, `airping://sonar?on=1`.
+    /// A Shortcut's "Launch App" action (LiveContainer) passes these through `open-url`.
+    func handle(url: URL) {
+        guard url.scheme?.lowercased() == "airping" else { return }
+        let host = (url.host ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))).lowercased()
+        let query = url.airPingQuery
+        switch host {
+        case "lost", "lostmode", "search":
+            if !isArmed { arm() }
+            setSonar(true)
+            lastEvent = "Lost mode — sonar armed"
+            if query["ring"] == "1" {
+                startAlarm(trigger: "Lost shortcut")
+            }
+        case "found", "foundit", "disarm":
+            setSonar(false)
+            stopAlarm()
+            setArmed(false)
+            lastEvent = "Found — disarmed"
+        case "ring", "alarm":
+            if !isArmed { arm() }
+            startAlarm(trigger: "Shortcut")
+        case "stop", "quiet":
+            stopAlarm()
+            if sonarEnabled { scheduleSonar() }
+            lastEvent = isArmed ? "Alarm stopped — still armed" : "Alarm stopped"
+        case "arm":
+            arm()
+        case "sonar":
+            let on = query["on"].map { $0 == "1" || $0.lowercased() == "true" } ?? !sonarEnabled
+            setSonar(on)
+        default:
+            lastEvent = "Unknown AirPing link: \(host)"
+        }
     }
 
     // MARK: Remote commands from the AirPods stem
@@ -463,5 +493,18 @@ extension FinderEngine: CBCentralManagerDelegate {
         device.isAirPods = device.isAirPods || isAirPods
         devices[peripheral.identifier] = device
         updateBest()
+    }
+}
+
+private extension URL {
+    var airPingQuery: [String: String] {
+        guard let items = URLComponents(url: self, resolvingAgainstBaseURL: false)?.queryItems else {
+            return [:]
+        }
+        var result: [String: String] = [:]
+        for item in items {
+            result[item.name] = item.value ?? ""
+        }
+        return result
     }
 }

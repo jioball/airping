@@ -11,6 +11,7 @@ struct ContentView: View {
                     ringButton
                     sonarCard
                     howToCard
+                    shortcutsCard
                     statusFooter
                 }
                 .padding(.horizontal, 20)
@@ -19,7 +20,7 @@ struct ContentView: View {
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("AirPing")
-            .onAppear { engine.onAppear() }
+            .onOpenURL { url in engine.handle(url: url) }
         }
     }
 
@@ -170,7 +171,7 @@ struct ContentView: View {
             Text("How to use it")
                 .font(.headline)
             tip(icon: "1.circle.fill",
-                text: "Open AirPing and leave it armed. You can lock the phone or switch apps — the trigger keeps listening in the background.")
+                text: "Arm AirPing with the switch above, or run the Siri shortcut (see below). Once armed, you can lock the phone or switch apps — the trigger keeps listening in the background.")
             tip(icon: "2.circle.fill",
                 text: "With your AirPods connected, press the stem once, twice or three times: play/pause, next and previous all ring the iPhone.")
             tip(icon: "3.circle.fill",
@@ -184,6 +185,36 @@ struct ContentView: View {
         .padding(18)
         .background(Color(.secondarySystemGroupedBackground),
                     in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    // MARK: Shortcuts
+    private var shortcutsCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Siri & Shortcuts")
+                .font(.headline)
+            Text("In Shortcuts, use LiveContainer's “Launch App” action and pass the command in open-url. The app stays unarmed until a shortcut or the switch arms it, so AirPods clicks keep controlling your music normally.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            commandRow("Lost mode (arm + sonar)", "airping://lost")
+            commandRow("Found (stop + disarm)", "airping://found")
+            commandRow("Ring now", "airping://ring")
+            commandRow("Stop ringing", "airping://stop")
+        }
+        .padding(18)
+        .background(Color(.secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    private func commandRow(_ title: String, _ command: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+            Text(command)
+                .font(.footnote.monospaced())
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+        }
     }
 
     private func tip(icon: String, text: String) -> some View {

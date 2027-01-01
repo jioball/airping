@@ -24,6 +24,9 @@ targets:
         CFBundleDisplayName: AirPing
         CFBundleShortVersionString: "1.0.0"
         CFBundleVersion: "1"
+        CFBundleURLTypes:
+          - CFBundleURLName: com.samuel.airping
+            CFBundleURLSchemes: [airping]
         UILaunchScreen: {}
         UIBackgroundModes:
           - audio
