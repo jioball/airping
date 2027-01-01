@@ -93,6 +93,17 @@ def flashlight_action(on: bool, level: float = 1.0) -> dict:
     })
 
 
+def cancel_timer_action() -> dict:
+    return action("com.apple.clock.CancelTimerIntent", {
+        "AppIntentDescriptor": {
+            "TeamIdentifier": "0000000000",
+            "BundleIdentifier": "com.apple.clock",
+            "Name": "Clock",
+            "AppIntentIdentifier": "CancelTimerIntent",
+        },
+    })
+
+
 def workflow(actions) -> dict:
     return {
         "WFWorkflowActions": actions,
@@ -144,6 +155,7 @@ def main():
         ]),
         ("I found my phone", "airping-found.shortcut", [
             flashlight_action(False, 0.5),
+            cancel_timer_action(),
             launch_app_action(launch_url("airping://found")),
         ]),
     ]
