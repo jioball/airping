@@ -14,3 +14,4 @@ AirPing/Info.plist
 /*.zip
 tools/wda.ps1
 tools/wda-session.txt
+shortcuts/*.raw.plist
