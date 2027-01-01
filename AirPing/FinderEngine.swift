@@ -27,6 +27,10 @@ final class FinderEngine: NSObject, ObservableObject {
     @Published var detectedName: String?
     @Published var scanState = "Sonar off"
     @Published var lastEvent = "Ready"
+    @Published var autoArmOnBackground: Bool = UserDefaults.standard.bool(forKey: "airping.autoArmOnBackground")
+    @Published var restoreArmedOnLaunch: Bool =
+        (UserDefaults.standard.object(forKey: "airping.restoreArmedOnLaunch") as? Bool) ?? true
+    @Published var loopbackStatus = "Loopback trigger: starting…"
 
     // MARK: Audio
     private let session = AVAudioSession.sharedInstance()
@@ -38,6 +42,11 @@ final class FinderEngine: NSObject, ObservableObject {
     private var torchTimer: Timer?
     private var savedBrightness: CGFloat?
     private var sonarToken = 0
+    private let localTrigger = LocalTriggerServer(port: 8765)
+    private var serverStarted = false
+    private var interruptionObserver: NSObjectProtocol?
+    private var mediaResetObserver: NSObjectProtocol?
+    private var resignObserver: NSObjectProtocol?
 
     // MARK: Bluetooth
     private var central: CBCentralManager?
@@ -62,18 +71,132 @@ final class FinderEngine: NSObject, ObservableObject {
         ) { [weak self] _ in
             self?.refreshRoute()
         }
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            self?.handleInterruption(note)
+        }
+        mediaResetObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.handleMediaReset()
+        }
+        resignObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.willResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.autoArmIfNeeded()
+        }
         registerRemoteCommands()
         refreshRoute()
     }
 
     deinit {
         if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
+        if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
+        if let mediaResetObserver { NotificationCenter.default.removeObserver(mediaResetObserver) }
+        if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+        localTrigger.stop()
         let center = MPRemoteCommandCenter.shared()
         center.playCommand.removeTarget(nil)
         center.pauseCommand.removeTarget(nil)
         center.togglePlayPauseCommand.removeTarget(nil)
         center.nextTrackCommand.removeTarget(nil)
         center.previousTrackCommand.removeTarget(nil)
+    }
+
+    // MARK: Lifecycle / background robustness
+    func onAppear() {
+        if !serverStarted {
+            serverStarted = true
+            localTrigger.onStateChange = { [weak self] running, error in
+                if running {
+                    self?.loopbackStatus = "Loopback trigger: http://127.0.0.1:8765"
+                } else if let error {
+                    self?.loopbackStatus = "Loopback trigger error: \(error)"
+                }
+            }
+            localTrigger.onRequest = { [weak self] path in
+                self?.handleLocalHTTP(path: path) ?? "OK\n"
+            }
+            localTrigger.start()
+        }
+        if restoreArmedOnLaunch,
+           UserDefaults.standard.bool(forKey: "airping.armed"),
+           !isArmed {
+            arm()
+            lastEvent = "Armed — restored after relaunch"
+        }
+    }
+
+    func setAutoArmOnBackground(_ on: Bool) {
+        autoArmOnBackground = on
+        UserDefaults.standard.set(on, forKey: "airping.autoArmOnBackground")
+    }
+
+    func setRestoreArmedOnLaunch(_ on: Bool) {
+        restoreArmedOnLaunch = on
+        UserDefaults.standard.set(on, forKey: "airping.restoreArmedOnLaunch")
+    }
+
+    private func autoArmIfNeeded() {
+        guard autoArmOnBackground, !isArmed, !isRinging else { return }
+        arm()
+        if isArmed { lastEvent = "Armed automatically when app left foreground" }
+    }
+
+    private func handleInterruption(_ note: Notification) {
+        guard let info = note.userInfo,
+              let raw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+        switch type {
+        case .began:
+            lastEvent = isArmed ? "Audio interrupted — will re-arm" : lastEvent
+        case .ended:
+            guard isArmed, !isRinging else { return }
+            reArmAudio()
+        @unknown default:
+            break
+        }
+    }
+
+    private func handleMediaReset() {
+        guard isArmed, !isRinging else { return }
+        reArmAudio()
+    }
+
+    private func reArmAudio() {
+        do {
+            try session.setCategory(.playback, mode: .default, options: [])
+            try session.setActive(true)
+        } catch {
+            lastEvent = "Re-arm audio error: \(error.localizedDescription)"
+            return
+        }
+        silentPlayer?.stop()
+        silentPlayer = nil
+        startSilentLoop()
+        setRemoteCommands(enabled: true)
+        updateNowPlaying(playing: true)
+        lastEvent = "Armed — audio resumed"
+        refreshRoute()
+    }
+
+    private func handleLocalHTTP(path: String) -> String {
+        let trimmed = path.hasPrefix("/") ? String(path.dropFirst()) : path
+        let clean = (trimmed.components(separatedBy: "?").first ?? "").lowercased()
+        if clean == "status" {
+            return "armed=\(isArmed) ringing=\(isRinging) sonar=\(sonarEnabled) route=\(routeDescription)\n"
+        }
+        let command = trimmed.isEmpty ? "status" : trimmed
+        guard let url = URL(string: "airping://\(command)") else { return "bad request\n" }
+        handle(url: url)
+        return "ok armed=\(isArmed) ringing=\(isRinging) sonar=\(sonarEnabled)\n"
     }
 
     // MARK: URL commands (Shortcuts / LiveContainer Launch App)
@@ -174,6 +297,7 @@ final class FinderEngine: NSObject, ObservableObject {
             setRemoteCommands(enabled: true)
             updateNowPlaying(playing: true)
             isArmed = true
+            UserDefaults.standard.set(true, forKey: "airping.armed")
             lastEvent = "Armed — listening for AirPods button presses"
             refreshRoute()
         } catch {
@@ -188,6 +312,7 @@ final class FinderEngine: NSObject, ObservableObject {
         silentPlayer = nil
         setRemoteCommands(enabled: false)
         isArmed = false
+        UserDefaults.standard.set(false, forKey: "airping.armed")
         tickPlayer?.stop()
         try? session.overrideOutputAudioPort(.none)
         try? session.setActive(false)

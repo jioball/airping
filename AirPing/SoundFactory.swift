@@ -6,7 +6,17 @@ enum SoundFactory {
 
     static func silentWAV(seconds: Double = 1.0) -> Data {
         let count = max(1, Int(Double(sampleRate) * seconds))
-        return wav(from: [Int16](repeating: 0, count: count))
+        // Digital silence can be treated as "not playing" by Bluetooth /
+        // Now Playing handling, which would suspend the armed loop. A tiny
+        // deterministic dither (about -50 dBFS, then played at volume 0.02)
+        // keeps real audio flowing and is inaudible in practice.
+        var samples = [Int16](repeating: 0, count: count)
+        var state: UInt32 = 0x1234_5678
+        for i in 0..<count {
+            state = 1_664_525 &* state &+ 1_013_904_223
+            samples[i] = Int16(Int32((state >> 24) & 0xFF) - 132) // roughly -132..123
+        }
+        return wav(from: samples)
     }
 
     /// Two-tone 1.6 s siren loop that stays loud through the speaker.

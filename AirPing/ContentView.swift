@@ -10,6 +10,7 @@ struct ContentView: View {
                     statusCard
                     ringButton
                     sonarCard
+                    backgroundCard
                     howToCard
                     shortcutsCard
                     statusFooter
@@ -21,6 +22,7 @@ struct ContentView: View {
             .background(Color(.systemGroupedBackground))
             .navigationTitle("AirPing")
             .onOpenURL { url in engine.handle(url: url) }
+            .onAppear { engine.onAppear() }
         }
     }
 
@@ -163,6 +165,55 @@ struct ContentView: View {
     private func formattedDistance(_ meters: Double) -> String {
         if meters < 10 { return String(format: "%.1f m", meters) }
         return String(format: "%.0f m", meters)
+    }
+
+    // MARK: Background & Siri trigger
+    private var backgroundCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Background & Siri trigger")
+                .font(.headline)
+            Toggle(isOn: Binding(
+                get: { engine.autoArmOnBackground },
+                set: { engine.setAutoArmOnBackground($0) }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Auto-arm when leaving the app")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Locks or switching apps arms the AirPods trigger. This takes over Now Playing — turn off for normal media use.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .tint(Color.accentColor)
+            Toggle(isOn: Binding(
+                get: { engine.restoreArmedOnLaunch },
+                set: { engine.setRestoreArmedOnLaunch($0) }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Restore armed state after relaunch")
+                        .font(.subheadline.weight(.semibold))
+                    Text("If AirPing was armed when it last ran, arm again when it reopens.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .tint(Color.accentColor)
+            Divider()
+            VStack(alignment: .leading, spacing: 4) {
+                Text(engine.loopbackStatus)
+                    .font(.footnote.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                Text("While AirPing is alive, a Shortcut can trigger it without launching the app: GET http://127.0.0.1:8765/ring, /stop, /found, /lost or /status. Loopback only — nothing outside this iPhone can reach it.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(18)
+        .background(Color(.secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     // MARK: How-to
